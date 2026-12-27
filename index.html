@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Для тебя 🌸</title>
+    <script src="https://telegram.org"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background-color: #050505;
+            color: #fff;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            height: 100vh;
+            overflow: hidden;
+        }
+        canvas {
+            width: 100%;
+            height: 68vh;
+            display: block;
+        }
+        /* Декоративное окно кода снизу как на видео */
+        .code-window {
+            width: 92%;
+            max-width: 420px;
+            height: 26vh;
+            background: #141416;
+            border-radius: 12px;
+            border: 1px solid #2c2c30;
+            margin-bottom: 16px;
+            padding: 10px 14px;
+            font-size: 11px;
+            line-height: 1.45;
+            color: #a9b7c6;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+        }
+        .window-header {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid #242428;
+            color: #888;
+            font-family: sans-serif;
+            font-size: 11px;
+        }
+        .dot { width: 9px; height: 9px; border-radius: 50%; }
+        .red { background: #ff5f56; }
+        .yellow { background: #ffbd2e; }
+        .green { background: #27c93f; }
+        .title { margin-left: auto; margin-right: auto; }
+        .kw { color: #cc7832; }
+        .fn { color: #ffc66d; }
+        .str { color: #6a8759; }
+        .num { color: #6897bb; }
+    </style>
+</head>
+<body>
+
+<canvas id="flowerCanvas"></canvas>
+
+<div class="code-window">
+    <div class="window-header">
+        <span class="dot red"></span>
+        <span class="dot yellow"></span>
+        <span class="dot green"></span>
+        <span class="title">bloom.py — main()</span>
+    </div>
+    <pre id="codeScroll">
+<span class="kw">def</span> <span class="fn">petal</span>(layer, i, u, v, bloom):
+    k, length = LAYERS[layer]
+    phi = <span class="num">2</span> * math.pi * i / k + layer * <span class="num">0.07</span>
+    tilt = mix(<span class="num">0.06</span>, <span class="num">0.30</span> + layer * <span class="num">0.21</span>, ease(bloom))
+    width = length * math.sin(math.pi * u) * <span class="num">0.75</span>
+    <span class="kw">return</span> rotate(phi, along(u * length, a), v * width)
+
+<span class="kw">def</span> <span class="fn">render</span>(screen, t):
+    bloom = ease((t - <span class="num">0.7</span>) / <span class="num">4.3</span>)
+    <span class="kw">for</span> layer, (k, _) <span class="kw">in</span> enumerate(LAYERS):
+        <span class="kw">for</span> i <span class="kw">in</span> range(k):
+            ch = WORD[(x + y * <span class="num">3</span>) % len(WORD)]
+            screen.put(x, y, ch, pink(shade(n)))
+    </pre>
+</div>
+
+<script>
+    // Инициализация Telegram Web App
+    if (window.Telegram && window.Telegram.WebApp) {
+        window.Telegram.WebApp.ready();
+        window.Telegram.WebApp.expand();
+        window.Telegram.WebApp.setHeaderColor('#050505');
+    }
+
+    // Текст, из которого строится цветок (можно поменять на свой)
+    const urlParams = new URLSearchParams(window.location.search);
+    const WORD = (urlParams.get('text') || "для тебя ") + " ";
+
+    const canvas = document.getElementById('flowerCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let cols, rows;
+    const cellW = 7;
+    const cellH = 10;
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight * 0.68;
+        cols = Math.floor(canvas.width / cellW);
+        rows = Math.floor(canvas.height / cellH);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    const LAYERS = [
+        { k: 5, len: 0.55 },
+        { k: 7, len: 0.78 },
+        { k: 9, len: 1.00 },
+        { k: 11, len: 1.22 }
+    ];
+
+    function ease(t) {
+        t = Math.max(0, Math.min(1, t));
+        return t * t * (3 - 2 * t);
+    }
+
+    function mix(a, b, t) {
+        return a + (b - a) * t;
+    }
+
+    let startTime = performance.now();
+
+    function draw(now) {
+        const elapsed = ((now - startTime) / 1000) % 12.0;
+        const bloom = ease((elapsed - 0.5) / 4.5);
+        
+        // Эффект растворения в конце цикла
+        let alpha = 1.0;
+        if (elapsed > 9.5) {
+            alpha = Math.max(0, 1 - (elapsed - 9.5) / 2.0);
+        }
+
+        ctx.fillStyle = '#050505';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const zbuf = new Float32Array(cols * rows).fill(-1e9);
+        const charBuf = new Array(cols * rows).fill(null);
+        const shadeBuf = new Float32Array(cols * rows);
+
+        // Вектор освещения
+        let lx = -0.45, ly = -0.70, lz = 0.55;
+        const lLen = Math.hypot(lx, ly, lz);
+        lx /= lLen; ly /= lLen; lz /= lLen;
+
+        const rotY = elapsed * 0.35;
+        const cosR = Math.cos(rotY);
+        const sinR = Math.sin(rotY);
+
+        for (let l = 0; l < LAYERS.length; l++) {
+            const { k, len } = LAYERS[l];
+            for (let i = 0; i < k; i++) {
+                const phi = (2 * Math.PI * i) / k + l * 0.25;
+                const tilt = mix(0.08, 0.35 + l * 0.22, bloom);
+
+                const cosP = Math.cos(phi);
+                const sinP = Math.sin(phi);
+                const cosT = Math.cos(tilt);
+                const sinT = Math.sin(tilt);
+
+                for (let ui = 0; ui <= 22; ui++) {
+                    const u = ui / 22;
+                    const w = len * Math.sin(Math.PI * u) * 0.68;
+                    const r = u * len;
+
+                    for (let vi = -10; vi <= 10; vi++) {
+                        const v = vi / 10;
+
+                        // Локальные координаты точки на лепестке
+                        const px = r * sinT;
+                        const py = -r * cosT + (v * v) * 0.14 + Math.sin(u * Math.PI) * 0.08;
+                        const pz = v * w;
+
+                        // Поворот лепестка
+                        const x1 = px * cosP - pz * sinP;
+                        const z1 = px * sinP + pz * cosP;
+                        const y1 = py;
+
+                        // Вращение всего цветка
+                        const x = x1 * cosR - z1 * sinR;
+                        const z = x1 * sinR + z1 * cosR;
+                        const y = y1 + 0.15;
+
+                        const depth = z + 3.2;
+                        if (depth <= 0.1) continue;
+
+                        const scale = Math.min(cols, rows) * 1.35;
+                        const sx = Math.floor(cols / 2 + (x / depth) * scale);
+                        const sy = Math.floor(rows / 2 + (y / depth) * scale * 0.7);
+
+                        if (sx >= 0 && sx < cols && sy >= 0 && sy < rows) {
+                            const idx = sy * cols + sx;
+                            if (depth > zbuf[idx]) {
+                                zbuf[idx] = depth;
+
+                                // Нормаль для расчета света и тени
+                                const nx1 = cosP * cosT;
+                                const ny1 = sinT;
+                                const nz1 = sinP * cosT;
+
+                                const nx = nx1 * cosR - nz1 * sinR;
+                                const nz = nx1 * sinR + nz1 * cosR;
+                                const ny = ny1;
+
+                                const diff = Math.max(0, nx * lx + ny * ly + nz * lz);
+                                shadeBuf[idx] = Math.min(1, 0.18 + 0.82 * diff);
+                                charBuf[idx] = WORD[(sx + sy * 3) % WORD.length];
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        ctx.font = 'bold 10px "Courier New", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        for (let y = 0; y < rows; y++) {
+            for (let x = 0; x < cols; x++) {
+                const idx = y * cols + x;
+                const ch = charBuf[idx];
+                if (ch && ch !== ' ') {
+                    const s = shadeBuf[idx];
+                    // Градиент от темно-бордового к ярко-розовому и белому блику
+                    const r = Math.floor(mix(90, 255, s));
+                    const g = Math.floor(mix(10, 145, Math.pow(s, 1.8)));
+                    const b = Math.floor(mix(45, 200, Math.pow(s, 1.3)));
+
+                    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+                    ctx.fillText(ch, x * cellW + cellW / 2, y * cellH + cellH / 2);
+                }
+            }
+        }
+
+        requestAnimationFrame(draw);
+    }
+
+    requestAnimationFrame(draw);
+</script>
+</body>
+</html>
